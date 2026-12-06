@@ -1,0 +1,33 @@
+# Generated build outputs
+/target/
+**/target/
+
+# Rust IDE and local analysis
+**/*.rs.bk
+.rust-analyzer/
+
+# Editor / OS noise
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.pfx
+
+# User data and local exports
+VibeAim/
+*.vaim
+*.vaim.zip
+
+# Local logs, dumps, and backups
+*.log
+*.dmp
+*.bak
+*.tmp
