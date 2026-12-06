@@ -1,0 +1,14 @@
+[package]
+name = "vibe_app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+vibe_core = { path = "../vibe_core" }
+vibe_render = { path = "../vibe_render" }
+vibe_store = { path = "../vibe_store" }
+vibe_platform_win = { path = "../vibe_platform_win" }
+vibe_editor = { path = "../vibe_editor" }
+eframe.workspace = true
+serde_json.workspace = true

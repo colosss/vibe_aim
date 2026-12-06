@@ -1,0 +1,9 @@
+[package]
+name = "vibe_platform_win"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+vibe_core = { path = "../vibe_core" }
+windows.workspace = true
