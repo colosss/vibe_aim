@@ -15,9 +15,9 @@ use windows::Win32::Foundation::{
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, LoadCursorW, LoadIconW,
-    MsgWaitForMultipleObjects, PeekMessageW, PostMessageW, RegisterClassW, TranslateMessage,
-    HTTRANSPARENT, HWND_MESSAGE, IDC_ARROW, IDI_APPLICATION, MA_NOACTIVATE, MSG, PM_REMOVE,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, LoadCursorW,
+    MsgWaitForMultipleObjects, PeekMessageW, PostMessageW, RegisterClassW, RegisterWindowMessageW,
+    TranslateMessage, HTTRANSPARENT, HWND_MESSAGE, IDC_ARROW, MA_NOACTIVATE, MSG, PM_REMOVE,
     QS_ALLINPUT, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLOSE, WM_CONTEXTMENU, WM_DISPLAYCHANGE,
     WM_DPICHANGED, WM_HOTKEY, WM_MOUSEACTIVATE, WM_NCHITTEST, WM_QUIT, WM_RBUTTONUP,
     WM_SETTINGCHANGE, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
@@ -64,6 +64,7 @@ struct PlatformRuntime {
     overlay_surface: Option<overlay::LayeredSurface>,
     hotkeys: HotkeyManager,
     tray: Option<TrayIcon>,
+    taskbar_created: u32,
     single: Option<SingleInstance>,
     monitors: Vec<MonitorInfo>,
 }
@@ -96,6 +97,7 @@ impl PlatformRuntime {
             overlay_surface: None,
             hotkeys: HotkeyManager::new(),
             tray: None,
+            taskbar_created: 0,
             single: None,
             monitors: Vec::new(),
         }
@@ -113,13 +115,16 @@ impl PlatformRuntime {
         let instance = module_instance()?;
         self.hinstance = instance;
         self.register_class(instance)?;
+        // SAFETY: The message name is a static, NUL-terminated string.
+        self.taskbar_created =
+            unsafe { RegisterWindowMessageW(windows::core::w!("TaskbarCreated")) };
         self.create_windows(instance)?;
 
         // The tray is a fallback control surface; report a failure but keep the
         // overlay/hotkeys usable (for example on a session without Explorer).
-        match TrayIcon::add(self.hidden_hwnd) {
-            Ok(tray) => self.tray = Some(tray),
-            Err(error) => self.emit(PlatformEvent::Error(error)),
+        if let Err(error) = self.register_tray() {
+            self.emit(PlatformEvent::Error(error));
+            self.emit(PlatformEvent::TrayOpenEditor);
         }
 
         // Initial hotkey conflicts are reported but do not abort startup; there
@@ -136,12 +141,21 @@ impl PlatformRuntime {
         Ok(())
     }
 
+    fn register_tray(&mut self) -> Result<(), PlatformError> {
+        // Explorer can discard the registration and broadcast TaskbarCreated.
+        // Drop the previous registration before adding the icon with the same ID.
+        drop(self.tray.take());
+        let icon = tray::app_icon(self.hinstance)?;
+        self.tray = Some(TrayIcon::add(self.hidden_hwnd, icon)?);
+        Ok(())
+    }
+
     fn register_class(&mut self, instance: HINSTANCE) -> Result<(), PlatformError> {
         let class = win32::wide(win32::CLASS_NAME);
         let window_class = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
             hInstance: instance,
-            hIcon: unsafe { LoadIconW(None, IDI_APPLICATION).unwrap_or_default() },
+            hIcon: tray::app_icon(instance)?,
             hCursor: unsafe { LoadCursorW(None, IDC_ARROW).unwrap_or_default() },
             lpszClassName: PCWSTR(class.as_ptr()),
             ..Default::default()
@@ -525,6 +539,23 @@ unsafe extern "system" fn wndproc(
     let runtime = current_runtime();
     if runtime.is_null() {
         return unsafe { DefWindowProcW(hwnd, message, wparam, lparam) };
+    }
+
+    // SAFETY: The runtime belongs to this window thread and is live until
+    // callbacks are detached. Only the hidden top-level window owns the tray.
+    let restore_tray = unsafe {
+        (*runtime).taskbar_created != 0
+            && message == (*runtime).taskbar_created
+            && hwnd == (*runtime).hidden_hwnd
+    };
+    if restore_tray {
+        // SAFETY: As above. No runtime borrow is retained after registration.
+        unsafe {
+            if let Err(error) = (*runtime).register_tray() {
+                (*runtime).emit(PlatformEvent::Error(error));
+            }
+        }
+        return LRESULT(0);
     }
 
     match message {

@@ -10,15 +10,15 @@
 use std::mem::size_of;
 
 use windows::core::PCWSTR;
-use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
+use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, POINT, WPARAM};
 use windows::Win32::UI::Shell::{
     Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW,
     NOTIFY_ICON_DATA_FLAGS,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, DestroyMenu, GetCursorPos, LoadIconW, PostMessageW,
-    SetForegroundWindow, TrackPopupMenu, IDI_APPLICATION, MF_SEPARATOR, MF_STRING, TPM_NONOTIFY,
-    TPM_RETURNCMD, TPM_RIGHTBUTTON, TRACK_POPUP_MENU_FLAGS, WM_NULL,
+    SetForegroundWindow, TrackPopupMenu, HICON, IDI_APPLICATION, MF_SEPARATOR, MF_STRING,
+    TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON, TRACK_POPUP_MENU_FLAGS, WM_NULL,
 };
 
 use vibe_core::error::PlatformError;
@@ -36,6 +36,19 @@ const MENU_OPEN_EDITOR: i32 = 1;
 const MENU_TOGGLE_OVERLAY: i32 = 2;
 const MENU_QUIT: i32 = 3;
 
+pub fn app_icon(instance: HINSTANCE) -> Result<HICON, PlatformError> {
+    // Matches the integer icon resource in vibe_app.rc.
+    const ICON_RESOURCE: PCWSTR = PCWSTR(101 as *const u16);
+    // SAFETY: LoadIconW accepts an integer resource ID encoded as a pointer.
+    // The returned handle is shared and the module remains loaded.
+    unsafe {
+        LoadIconW(Some(instance), ICON_RESOURCE)
+            // Standalone platform examples do not link the app's resource.
+            .or_else(|_| LoadIconW(None, IDI_APPLICATION))
+            .map_err(|error| win32::from_win_error("LoadIconW", error))
+    }
+}
+
 /// Owns the tray icon registration and removes it on drop.
 pub struct TrayIcon {
     hwnd: HWND,
@@ -45,9 +58,7 @@ pub struct TrayIcon {
 
 impl TrayIcon {
     /// Adds the tray icon. `hwnd` must be the platform's hidden top-level window.
-    pub fn add(hwnd: HWND) -> Result<Self, PlatformError> {
-        let icon = unsafe { LoadIconW(None, IDI_APPLICATION).unwrap_or_default() };
-
+    pub fn add(hwnd: HWND, icon: HICON) -> Result<Self, PlatformError> {
         let mut data = NOTIFYICONDATAW {
             cbSize: size_of::<NOTIFYICONDATAW>() as u32,
             hWnd: hwnd,

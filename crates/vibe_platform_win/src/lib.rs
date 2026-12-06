@@ -41,6 +41,8 @@ use vibe_core::settings::HotkeyConfig;
 
 pub use vibe_core::events::{FileDialogRequest, HotkeySlot, PlatformEvent, PngIntent};
 
+pub use dialogs::show_startup_error;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PlatformConfig {
     pub hotkeys: HotkeyConfig,

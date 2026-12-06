@@ -19,6 +19,7 @@ use windows::Win32::UI::Controls::Dialogs::{
     OFN_HIDEREADONLY, OFN_NOCHANGEDIR, OFN_OVERWRITEPROMPT, OFN_PATHMUSTEXIST, OPENFILENAMEW,
     OPEN_FILENAME_FLAGS,
 };
+use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
 
 use vibe_core::error::PlatformError;
 use vibe_core::events::FileDialogRequest;
@@ -26,6 +27,21 @@ use vibe_core::events::FileDialogRequest;
 use crate::win32;
 
 const FILE_BUFFER_LEN: usize = 1024;
+
+/// Reports a fatal error when startup may not have created an editor window.
+pub fn show_startup_error(message: &str) {
+    let title = win32::wide("Vibe Aim");
+    let message = win32::wide(message);
+    // SAFETY: Both strings are NUL-terminated and live through the modal call.
+    unsafe {
+        MessageBoxW(
+            None,
+            PCWSTR(message.as_ptr()),
+            PCWSTR(title.as_ptr()),
+            MB_OK | MB_ICONERROR,
+        );
+    }
+}
 
 /// Shows the dialog for `request` and returns the chosen path, or `None` when
 /// the user cancelled.

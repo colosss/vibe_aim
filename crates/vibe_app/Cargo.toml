@@ -12,3 +12,6 @@ vibe_platform_win = { path = "../vibe_platform_win" }
 vibe_editor = { path = "../vibe_editor" }
 eframe.workspace = true
 serde_json.workspace = true
+
+[build-dependencies]
+embed-resource = "3.0"

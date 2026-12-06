@@ -330,15 +330,18 @@ pub fn app_creator(on_bridge: impl FnOnce(EditorBridge) + 'static) -> eframe::Ap
 
 /// Native options for a hidden editor window. It becomes visible on the
 /// first publish via `ViewportCommand::Visible(true)`.
-pub fn hidden_native_options() -> eframe::NativeOptions {
-    eframe::NativeOptions {
+fn hidden_native_options() -> eframe::Result<eframe::NativeOptions> {
+    let icon = eframe::icon_data::from_png_bytes(include_bytes!("../../../assets/vibe-aim.png"))
+        .map_err(|error| eframe::Error::AppCreation(Box::new(error)))?;
+    Ok(eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Vibe Aim")
+            .with_icon(icon)
             .with_visible(false)
             .with_inner_size([1200.0, 800.0])
             .with_min_inner_size([800.0, 600.0]),
         ..Default::default()
-    }
+    })
 }
 
 /// Launches the hidden editor window through eframe 0.38.
@@ -346,7 +349,7 @@ pub fn run_hidden(
     app_name: &str,
     on_bridge: impl FnOnce(EditorBridge) + 'static,
 ) -> eframe::Result {
-    eframe::run_native(app_name, hidden_native_options(), app_creator(on_bridge))
+    eframe::run_native(app_name, hidden_native_options()?, app_creator(on_bridge))
 }
 
 #[cfg(test)]
